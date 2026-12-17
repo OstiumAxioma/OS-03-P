@@ -1076,7 +1076,7 @@ export default function SliceAtlas() {
   return (
     <main className={`atlas-shell${lightingControls.darkMode ? " is-dark" : ""}${inspectionOpen ? " is-inspecting" : ""}${ready ? " scene-ready" : ""}`}>
       <header className="atlas-header">
-        <a className="brand" href="#viewer" aria-label="OS-03-P medical slice atlas">
+        <a className="brand" href="/" aria-label="返回 Zhong Yun 个人主页">
           <strong>OS-03-P</strong>
           <span>VOLUMETRIC STUDY</span>
           <span>SLICE <b>ARCHIVE</b></span>

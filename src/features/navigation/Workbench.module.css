@@ -1,0 +1,117 @@
+.shell {
+  --page: #d4d8da;
+  --margin: clamp(22px, 3.2vw, 80px);
+  --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  background: radial-gradient(ellipse at 50% 45%, #e2e6e8 8%, var(--page) 85%);
+  color: #16191b;
+  height: 100dvh;
+  width: 100%;
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  font-family: Arial, "MiSans", sans-serif;
+}
+.shell button, .shell a {
+  background: none;
+  padding: 0;
+  border: none;
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.shell :is(button, a):is(:hover, [aria-expanded="true"]) { color: #a63218; }
+.stage { position: absolute; inset: 0; touch-action: none; user-select: none; opacity: 0; transition: opacity 560ms; }
+.shell[data-scene="ready"] .stage { opacity: 1; }
+.stage canvas { display: block; cursor: grab; touch-action: none; }
+.bar {
+  position: absolute;
+  left: var(--margin);
+  right: var(--margin);
+  height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  z-index: 4;
+  pointer-events: none;
+  font: 500 clamp(13px, 1.24vw, 22px) / 1 var(--mono);
+  letter-spacing: .025em;
+}
+.bar button { pointer-events: auto; min-height: 42px; }
+.shell header { top: max(1.4vh, env(safe-area-inset-top)); }
+.bar nav { display: flex; gap: clamp(22px, 3vw, 60px); }
+.bar .wordmark { font-weight: 700; letter-spacing: .035em; }
+.shell footer { bottom: max(1.5vh, env(safe-area-inset-bottom)); }
+.counter span { margin-inline: .25em; }
+.hint { max-width: 73%; line-height: 1.4; }
+.name, .detail { position: absolute; left: var(--margin); pointer-events: none; }
+.name { top: max(12.2vh, 72px); }
+.shell :is(h1, h2, p) { margin: 0; }
+.shell h1, .sheet h2 {
+  font-size: clamp(58px, min(6.6vw, 11.2vh), 155px);
+  font-weight: 700;
+  line-height: .98;
+  letter-spacing: -.063em;
+  word-spacing: .07em;
+  margin-left: -.044em;
+}
+.name p { margin-top: clamp(10px, 1.3vh, 25px); font-size: clamp(16px, min(2.02vw, 3.5vh), 48px); letter-spacing: -.03em; }
+.shell[data-scene="fallback"] .name { display: none; }
+.detail {
+  top: 50%;
+  transform: translateY(-50%);
+  width: 31vw;
+  animation: arrive .42s ease-out;
+}
+.detail h1, .sheet h2 { font-size: clamp(44px, 5.8vw, 110px); }
+.eyebrow, .shell small { font: 12px/1.35 var(--mono); }
+.eyebrow { margin-bottom: 26px; }
+.detail p, .sheet p { max-width: 38ch; line-height: 1.5; margin: 1.4em 0; font-size: clamp(14px, 1.18vw, 23px); }
+.actions { display: flex; flex-wrap: wrap; gap: 24px; margin-top: 32px; pointer-events: auto; font: 14px/1.6 var(--mono); }
+.actions :is(button, a) { border-bottom: 1px solid; }
+.overlay, .shell .scrim { position: absolute; inset: 0; }
+.overlay { z-index: 3; background: #dce0e2bd; backdrop-filter: blur(16px); }
+.shell .scrim { width: 100%; height: 100%; }
+.sheet {
+  position: absolute;
+  inset: 14% var(--margin) 12% auto;
+  width: min(570px, 88vw);
+  padding: min(8vh, 65px) 0 32px;
+  overflow: auto;
+  animation: arrive .25s ease-out;
+}
+.sheet p { font-size: clamp(17px, 1.45vw, 26px); }
+.list { margin-top: 32px; border-top: 1px solid currentColor; }
+.list :is(a, button) { display: flex; text-align: left; font-size: clamp(20px, 2vw, 36px); letter-spacing: -.045em; align-items: baseline; border-bottom: 1px solid #10233547; width: 100%; padding: .72em 0; }
+.list small { flex: 0 0 14%; }
+.list span { margin-left: auto; font-size: .75em; }
+.sheet .close { margin-top: 28px; font: 14px var(--mono); min-height: 44px; }
+@keyframes arrive { from { opacity: 0; translate: 0 10px; } to { opacity: 1; translate: 0 0; } }
+@media (max-aspect-ratio: 88/100) {
+  .name { top: max(14vh, 72px); }
+  .name h1 { font-size: 13.8vw; }
+  .name p { font-size: 4.55vw; }
+  .detail { top: 11%; transform: none; width: calc(100% - var(--margin) * 2); }
+  .detail h1 { font-size: 10vw; }
+  .eyebrow { font-size: 10px; margin-bottom: 10px; }
+  .detail p { font-size: 13px; line-height: 1.35; margin: 10px 0; }
+  .detail small { display: none; }
+  .detail .actions { margin-top: 12px; font-size: 12px; }
+}
+@media (max-height: 590px) {
+  .shell .bar { height: 36px; }
+  .name { top: 14%; }
+  .name h1 { font-size: 10vh; }
+  .name p { font-size: max(12px, 3.5vh); margin-top: 6px; }
+  .detail { max-height: 72dvh; overflow: auto; pointer-events: auto; }
+  .detail h1 { font-size: 6.7vh; }
+  .detail :is(p, .eyebrow, .actions) { font-size: 12px; margin-block: 10px; }
+  .detail small { display: none; }
+  .sheet { padding-top: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stage { transition: none; }
+  .sheet, .detail { animation: none; }
+}

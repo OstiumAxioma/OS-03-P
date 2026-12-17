@@ -3,8 +3,8 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "OS-03-P — Medical Slice Atlas",
-  description: "OS-03-P is an isometric vtk.js and Three.js medical slice study."
+  title: "Zhong Yun — Medical imaging & 3D graphics",
+  description: "Explore Zhong Yun’s work in medical visualization, robot navigation and computational geometry."
 };
 
 export const viewport: Viewport = {
