@@ -32,10 +32,68 @@ it("covers before navigation and ignores repeat input and late frames from the p
   const ready = () => null;
   flow.present("/atlas", ready);
   vi.advanceTimersByTime(610);
-  expect(paint).toHaveBeenLastCalledWith(ready);
+  expect(paint).toHaveBeenLastCalledWith(ready, "/atlas");
   expect(render).toHaveBeenLastCalledWith("reveal");
   flow.finished("reveal");
   expect(render).toHaveBeenLastCalledWith("idle");
+});
+
+it("samples both scenes in order on a robot round trip, even with a detached snapshot", () => {
+  const { flow, render, paint, push } = setup();
+  const home = () => null;
+  const robot = () => null;
+  flow.present("/", home);
+  flow.navigate("/robot");
+  expect(paint).toHaveBeenLastCalledWith(home, "/");
+  expect(push).not.toHaveBeenCalled();
+  flow.finished("cover");
+  expect(push).toHaveBeenCalledExactlyOnceWith("/robot");
+  flow.arrive("/robot");
+  flow.present("/robot", robot);
+  flow.present("/", home);
+  vi.advanceTimersByTime(610);
+  expect(paint).toHaveBeenLastCalledWith(robot, "/robot");
+  flow.finished("reveal");
+  flow.navigate("/");
+  expect(paint).toHaveBeenNthCalledWith(3, robot, "/robot");
+  flow.finished("cover");
+  expect(push).toHaveBeenNthCalledWith(2, "/");
+  flow.arrive("/");
+  flow.present("/", home);
+  vi.advanceTimersByTime(610);
+  expect(paint).toHaveBeenNthCalledWith(4, home, "/");
+  flow.finished("reveal");
+  expect(render).toHaveBeenLastCalledWith("idle");
+});
+
+it("honors robot back and forward navigation when the new frame arrives during cover", () => {
+  const { flow, render, paint, push } = setup();
+  for (const path of ["/robot", "/", "/robot"] as const) {
+    flow.arrive(path);
+    const frame = () => null;
+    flow.present(path, frame);
+    flow.arrive(path);
+    expect(render).toHaveBeenLastCalledWith("cover");
+    flow.finished("cover");
+    vi.advanceTimersByTime(610);
+    expect(paint).toHaveBeenLastCalledWith(frame, path);
+    expect(render).toHaveBeenLastCalledWith("reveal");
+    flow.finished("reveal");
+  }
+  expect(push).not.toHaveBeenCalled();
+});
+
+it("keeps a synchronous frame on direct entry to the robot page", () => {
+  const render = vi.fn(), paint = vi.fn(), push = vi.fn();
+  const flow = transitionFlow({ render, paint, push, currentPath: () => "/robot", reduced: () => false });
+  const frame = () => null;
+  flow.present("/robot", frame);
+  flow.arrive("/robot");
+  vi.advanceTimersByTime(610);
+  expect(paint).toHaveBeenCalledExactlyOnceWith(frame, "/robot");
+  expect(render).toHaveBeenLastCalledWith("reveal");
+  expect(push).not.toHaveBeenCalled();
+  flow.dispose();
 });
 
 it("keeps a fast history frame, without pushing an extra route", () => {

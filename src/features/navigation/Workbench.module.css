@@ -69,6 +69,17 @@
 .detail p, .sheet p { max-width: 38ch; line-height: 1.5; margin: 1.4em 0; font-size: clamp(14px, 1.18vw, 23px); }
 .actions { display: flex; flex-wrap: wrap; gap: 24px; margin-top: 32px; pointer-events: auto; font: 14px/1.6 var(--mono); }
 .actions :is(button, a) { border-bottom: 1px solid; }
+.detail .actions { align-items: center; }
+.actions a.launch {
+  display: inline-flex;
+  align-items: center;
+  min-height: 42px;
+  padding: 0.6em 1em;
+  color: #fafafa;
+  background: #192331;
+  border: 0;
+}
+.actions a.launch:is(:hover, :focus-visible) { background: #a63218; }
 .overlay, .shell .scrim { position: absolute; inset: 0; }
 .overlay { z-index: 3; background: color-mix(in srgb, var(--scene-background) 74%, transparent); backdrop-filter: blur(16px); }
 .shell .scrim { width: 100%; height: 100%; }
@@ -96,7 +107,7 @@
   .eyebrow { font-size: 10px; margin-bottom: 10px; }
   .detail p { font-size: 13px; line-height: 1.35; margin: 10px 0; }
   .detail small { display: none; }
-  .detail .actions { margin-top: 12px; font-size: 12px; }
+  .detail .actions { margin-top: 12px; font-size: 12px; gap: 12px; }
 }
 @media (max-height: 590px) {
   .shell .bar { height: 36px; }

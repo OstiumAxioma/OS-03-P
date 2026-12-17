@@ -1,0 +1,12 @@
+export type Point = [number, number, number];
+export type Tip = { x: number; y: number; z: number; pitch: number; heading: number; twist: number };
+export type Joints = Record<"base"|"shoulder"|"elbow"|"wrist"|"bend"|"roll", number>;
+export const arm: {pivot:Point; upper:number; lower:number; wrist:number; offset:number; drop:number; flange:number};
+export const joint:Point;
+export const rest: Tip;
+export const home: Joints;
+export const rad:number;
+export const view: {width:number; height:number; origin:[number,number]; azimuth:number; elevation:number};
+export function solve(target:Tip):Joints | null;
+export function frameOf(joints:Joints):{point:Point;axis:Point;across:Point};
+export function pose(target:Tip, spin:number): (Joints & {spin:number}) | null;

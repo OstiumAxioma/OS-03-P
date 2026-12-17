@@ -12,7 +12,7 @@
 - **操作**　方向键左、上、右对应机械臂、纤维束和几何工位。数字 1–4 对应目录顺序。拖动空白处可改变视角，进入工位可环绕和滚轮缩放。Esc 或下方向键回到总览。Index 提供直接入口，Profile 展示背景和公开链接。
 - **入口**　个人首页在 / ，旧查看器在 /atlas ，原有上传 API 保留。导航本身不请求影像数据。没有新增后端或部署。
 - **模块**　[Workbench](../../src/features/navigation/Workbench.tsx) 管理页面文字和目录，[layout](../../src/features/navigation/layout.ts) 定义工位坐标，[controls](../../src/features/navigation/controls.ts) 负责拾取、导轨约束和相机输入，[scene](../../src/features/navigation/scene.ts) 管理渲染和生命周期。[hardware](../../src/features/navigation/hardware.ts)、[assembly](../../src/features/navigation/assembly.ts) 和 [materials](../../src/features/navigation/materials.ts) 提供通用机械件、合批和材质。[guides](../../src/features/navigation/guides.ts) 和 [carriage](../../src/features/navigation/carriage.ts) 构建交汇处与滑座。[studio](../../src/features/navigation/studio.ts) 处理灯光和台面反射，[drawing](../../src/features/navigation/drawing.ts) 处理细线及 CRT。三件展品各自独立。
-- **边界**　工位近景用于导航预览。机械臂和脑模型均为程序化示意，几何工位使用预建的参数化网格。以下 02–05 为后续方案，参考图只表达构图或交互，不代表临床数据、已交付软件或选择了其他风格。
+- **边界**　工位近景用于导航预览。机械臂和脑模型均为程序化示意，几何工位使用预建的参数化网格。02 的交互演示见 [机械臂图版](ROBOT.md)，03–05 为后续方案，参考图只表达构图或交互，不代表临床数据、已交付软件或选择了其他风格。
 
 ### 早期分镜索引
 
@@ -26,7 +26,7 @@
 
 ## 02 膝关节规划与机器人导航
 
-根据简历中的机器人辅助膝关节置换规划与导航系统组织。三维工位负责直接操作。旁边的 Anatomy 图解使用相同观察角度，换工具、变接触点，每次只解释一个软件动作。图解清晰表达输入和结果，实际产品型号、临床参数、商业界面不进入演示。
+导航工位按 Enter 进入 `/robot`。交互版在一幅 Anatomy 三维图中联动六轴机械臂、膝关节和台面显示器，使用模拟数据。下表保留早期设计草图，当前操作见[六步演示说明](ROBOT.md)。
 
 | 图 | 软件阶段 | 示例操作与反馈 |
 | --- | --- | --- |

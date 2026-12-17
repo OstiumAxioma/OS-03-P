@@ -20,6 +20,7 @@
   color-scheme: light;
   /* Shared by the page, loading screen, workbench floor and slice renderer. */
   --scene-background: #dce2e5;
+  --robot-paper: color-mix(in srgb, var(--scene-background) 8%, #fdfdfc);
   --ink: #050505;
   --soft-ink: rgba(5, 5, 5, 0.62);
   --hairline: rgba(5, 5, 5, 0.22);

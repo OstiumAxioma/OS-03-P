@@ -70,7 +70,7 @@ function LifeStar() {
   return <div className={css.star} ref={host} aria-hidden="true" />;
 }
 
-// One persistent cover spans both Next routes. Only the renderer that owns
+// One persistent cover spans the scene routes. Only the renderer that owns
 // the destination can reveal it, after an actual frame (or its error UI).
 export default function SceneTransition({ children }: { children: ReactNode }) {
   const router = useRouter();
@@ -85,11 +85,11 @@ export default function SceneTransition({ children }: { children: ReactNode }) {
       if (next === "idle" && layer.current) layer.current.width = 0;
       setPhase(next);
     },
-    paint(source) {
+    paint(source, path) {
       const canvas = layer.current;
       if (!canvas) return;
       try {
-        captureCharacters(canvas, source?.() ?? null);
+        captureCharacters(canvas, source?.() ?? null, path);
       } catch (error) {
         // Canvas readback may be blocked by the browser's privacy settings.
         canvas.width = 0;
@@ -110,7 +110,8 @@ export default function SceneTransition({ children }: { children: ReactNode }) {
   return <Context.Provider value={transition}>
     <div inert={phase !== "idle"} aria-busy={phase !== "idle"}>{children}</div>
     <div className={css.screen} data-transition={phase} role="status" aria-label="加载中" hidden={phase === "idle"}>
-      <div className={css.paper} onAnimationEnd={() => transition.finished(phase)} />
+      <div className={css.paper} onAnimationEnd={() => transition.finished(phase)}
+        style={{ backgroundColor: pathname === "/robot" ? "var(--robot-paper)" : undefined, transition: "background-color 220ms ease" }} />
       <canvas className={css.filter} ref={layer} aria-hidden="true" />
       {phase !== "idle" && <LifeStar />}
     </div>

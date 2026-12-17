@@ -1,9 +1,10 @@
-export type Page = "/" | "/atlas";
+const pages = ["/", "/atlas", "/robot"] as const;
+export type Page = typeof pages[number];
 export type Phase = "cover" | "loading" | "reveal" | "idle";
 type Frame = () => HTMLCanvasElement | null;
 type Options = {
   render: (phase: Phase) => void;
-  paint: (source: Frame | null) => void;
+  paint: (source: Frame | null, path: string) => void;
   push: (path: Page) => void;
   currentPath: () => string;
   reduced: () => boolean;
@@ -41,7 +42,7 @@ export function transitionFlow({ render, paint, push, currentPath, reduced }: Op
     clearTimeout(timer);
     const delay = reduced() ? 0 : Math.max(0, 600 - (performance.now() - started));
     timer = setTimeout(() => {
-      if (!reduced()) paint(source);
+      if (!reduced()) paint(source, target);
       change("reveal");
     }, delay);
   }
@@ -62,14 +63,29 @@ export function transitionFlow({ render, paint, push, currentPath, reduced }: Op
 
   function cover(path: Page, action?: () => void) {
     if (phase !== "idle") return;
-    if (!reduced()) paint(source);
+    if (!reduced()) paint(source, target);
     target = path;
     source = null;
     onCovered = action;
     change("cover");
   }
 
+  function arrive(path: string) {
+    if (target === path) return;
+    const page = pages.find(candidate => candidate === path);
+    if (page && phase === "idle") {
+      cover(page);
+      return;
+    }
+    onCovered = undefined;
+    source = null;
+    target = path;
+    started = performance.now();
+    change(page ? "loading" : "idle");
+  }
+
   return {
+    arrive,
     finished,
     navigate(path: Page) {
       if (path !== target) cover(path, () => push(path));
@@ -84,20 +100,10 @@ export function transitionFlow({ render, paint, push, currentPath, reduced }: Op
         update();
       }
     },
-    arrive(path: string) {
-      if (target === path) return;
-      const known = path === "/" || path === "/atlas";
-      if (known && phase === "idle") {
-        cover(path);
-        return;
-      }
-      onCovered = undefined;
-      source = null;
-      target = path;
-      started = performance.now();
-      change(known ? "loading" : "idle");
-    },
     present(path: Page, frame: Frame) {
+      // A synchronous child canvas may be ready before the layout's first
+      // effect. Never let a late frame retarget an in-flight navigation.
+      if (!target && currentPath() === path) arrive(path);
       if (target !== path) return;
       source = frame;
       revealWhenReady();

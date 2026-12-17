@@ -90,6 +90,11 @@ export default function Workbench() {
       if (e.key === "Escape") {
         if (panel) setPanel(null);
         else navigate(null);
+      } else if (e.key === "Enter" && focus === "robot" && !panel) {
+        if (e.defaultPrevented || e.isComposing || e.shiftKey) return;
+        if (e.target instanceof Element && e.target.closest("a, button, input, select, textarea, [contenteditable]")) return;
+        e.preventDefault();
+        transition.navigate("/robot");
       } else if (e.key === "4") {
         transition.navigate("/atlas");
       } else if (Object.hasOwn(keys, e.key)) {
@@ -99,7 +104,7 @@ export default function Workbench() {
     }
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [panel, transition]);
+  }, [focus, panel, transition]);
 
   function openAtlas(event: { preventDefault: () => void }) {
     event.preventDefault();
@@ -109,7 +114,8 @@ export default function Workbench() {
   const active = focus ?? (hover !== "cart" && hover);
   const project = focus && copy[focus];
   const fallback = status === "fallback";
-  const hint = panel ? "Zhong Yun" : fallback ? "Explore via Index" : status === "loading" ? "Assembling the workbench" :
+  const hint = panel ? "Zhong Yun" : focus === "robot" ? (fallback ? "Enter to open" : "Drag to rotate · Enter to open") :
+    fallback ? "Explore via Index" : status === "loading" ? "Assembling the workbench" :
     focus ? "Drag to rotate" : drag ? "Release near a station" :
     hover === "cart" ? "Drag to move · Tap for Slice Atlas" :
     active ? "Explore " + stations[active].name : "Move the carriage";
@@ -137,6 +143,10 @@ export default function Workbench() {
           <small>{project.skills}</small>
           <div className={css.actions}>
             <button onClick={() => navigate(null)}>← Workbench</button>
+            {focus === "robot" && <Link className={css.launch} href="/robot" aria-keyshortcuts="Enter" onNavigate={event => {
+              event.preventDefault();
+              transition.navigate("/robot");
+            }}>Open interactive demo ↗</Link>}
             {focus === "brain" && <Link href="/atlas" onNavigate={openAtlas}>Slice viewer ↗</Link>}
             {focus === "cube" && <a href="https://github.com/OstiumAxioma/VTK_Qt_SDF" target="_blank" rel="noreferrer">Source ↗</a>}
           </div>
