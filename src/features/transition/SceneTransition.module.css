@@ -1,0 +1,50 @@
+.screen {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  isolation: isolate;
+  pointer-events: auto;
+  cursor: progress;
+  --cover: 480ms;
+  --reveal: 720ms;
+}
+.paper, .filter {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.paper { background: var(--scene-background); }
+.filter { opacity: 0; }
+.star {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: clamp(190px, 38vmin, 420px);
+  aspect-ratio: 1;
+  height: clamp(190px, 38vmin, 420px);
+}
+.star canvas { display: block; width: 100%; height: 100%; }
+.screen[data-transition="cover"] .paper { animation: cover var(--cover) ease both; }
+.screen[data-transition="cover"] .filter { animation: characters var(--cover) ease-in-out both; }
+.screen[data-transition="cover"] .star { animation: come-in var(--cover) ease both; }
+.screen[data-transition="reveal"] .paper { animation: uncover var(--reveal) ease both; }
+.screen[data-transition="reveal"] .filter { animation: resolve var(--reveal) ease-in-out both; }
+.screen[data-transition="reveal"] .star { animation: go-out var(--reveal) ease-in both; }
+
+@starting-style {
+  .screen[data-transition="loading"] .star { opacity: 0; }
+}
+.screen[data-transition="loading"] .star { transition: opacity 180ms ease-out; }
+@keyframes cover { 0% { opacity: 0; } 64%, 100% { opacity: 1; } }
+@keyframes uncover { 0%, 28% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes characters { 0%, 96%, 100% { opacity: 0; } 42%, 53% { opacity: 1; } }
+@keyframes resolve { 0%, 100% { opacity: 0; } 36%, 46% { opacity: 1; } }
+@keyframes come-in { 0%, 48% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes go-out { 0% { opacity: 1; } 38%, 100% { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .screen { --cover: 90ms; --reveal: 120ms; }
+  .screen .filter { display: none; }
+  .star { animation: none; }
+}

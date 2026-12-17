@@ -1,5 +1,5 @@
 import * as THREE from "three/webgpu";
-import { texture, screenUV, nodeObject, float } from "three/tsl";
+import { texture, screenUV, nodeObject, float, output, vec4 } from "three/tsl";
 
 // Linear radiance of a photographic sweep. Narrow flags give the cylindrical
 // fittings a dark edge between the two long strips of reflected light.
@@ -73,7 +73,10 @@ export async function lightStudio(renderer: THREE.WebGPURenderer, scene: THREE.S
   scene.add(key, rim);
   // Real background radiance behind the transmitting pieces, including when
   // other workstations slide out of the shot through the floor.
-  const sweep = new THREE.MeshStandardNodeMaterial({ color: 0xd4dde1, roughness: 0.91, envMap: env.texture, envMapIntensity: 0.255 });
+  // The neutral sweep supplies light and shadows. Reserve zero alpha in
+  // the intermediate colour pass for tinting the floor in display space.
+  const sweep = new THREE.MeshStandardNodeMaterial({ color: new THREE.Color().setScalar(0.71), roughness: 0.91, envMap: env.texture, envMapIntensity: 0.255 });
+  sweep.outputNode = vec4(output.rgb, 0);
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(110, 110), sweep);
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;

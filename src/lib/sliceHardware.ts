@@ -23,7 +23,7 @@ export async function loadSliceHardware(): Promise<THREE.Group> {
       envMapIntensity: 1.1
     });
     if (part === "carrier" || part === "substrate") {
-      material.color.set("#e9e3da");
+      material.color.set("#e9e9e9");
       material.transmission = 0.65;
       material.opacity = part === "substrate" ? 0.12 : 0.38;
       material.transparent = true;

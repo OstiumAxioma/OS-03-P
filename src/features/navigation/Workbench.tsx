@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { useSceneTransition } from "@/features/transition/SceneTransition";
 import { ids, stations, type Navigation, type Station } from "./layout";
 import css from "./Workbench.module.css";
 
@@ -28,7 +29,7 @@ const copy = {
 type Panel = "index" | "profile" | null;
 
 export default function Workbench() {
-  const router = useRouter();
+  const transition = useSceneTransition();
   const stage = useRef<HTMLDivElement>(null);
   const api = useRef<Navigation | null>(null);
   const requested = useRef<Station | null>(null);
@@ -53,7 +54,7 @@ export default function Workbench() {
         if (abort.signal.aborted || !stage.current) return;
         const scene = await mountScene(stage.current, {
           onFocus: id => { requested.current = id; setFocus(id); },
-          onAtlas: () => router.push("/atlas"),
+          onAtlas: () => transition.navigate("/atlas"),
           onDrag: setDrag,
           onHover: setHover
         }, abort.signal);
@@ -62,10 +63,12 @@ export default function Workbench() {
         api.current = scene;
         if (requested.current) scene.go(requested.current);
         setStatus("ready");
+        transition.present("/", scene.capture);
       } catch (error) {
         if (!abort.signal.aborted) {
           console.error("Unable to display the workbench", error);
           setStatus("fallback");
+          transition.present("/", () => null);
         }
       }
     }
@@ -75,7 +78,7 @@ export default function Workbench() {
       api.current?.dispose();
       api.current = null;
     };
-  }, [router]);
+  }, [transition]);
 
   useEffect(() => {
     const keys: Record<string, Station | null> = {
@@ -88,7 +91,7 @@ export default function Workbench() {
         if (panel) setPanel(null);
         else navigate(null);
       } else if (e.key === "4") {
-        router.push("/atlas");
+        transition.navigate("/atlas");
       } else if (Object.hasOwn(keys, e.key)) {
         e.preventDefault();
         navigate(keys[e.key]);
@@ -96,7 +99,12 @@ export default function Workbench() {
     }
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [panel, router]);
+  }, [panel, transition]);
+
+  function openAtlas(event: { preventDefault: () => void }) {
+    event.preventDefault();
+    transition.navigate("/atlas");
+  }
 
   const active = focus ?? (hover !== "cart" && hover);
   const project = focus && copy[focus];
@@ -119,17 +127,17 @@ export default function Workbench() {
       </header>
       {!focus && !panel &&
         <div className={css.name}>
-          <h1>Zhong Yun</h1><p>Medical imaging &amp; 3D graphics</p>
+          <h1 data-ascii-heading>Zhong Yun</h1><p>Medical imaging &amp; 3D graphics</p>
         </div>}
       {focus && project && !panel &&
         <section className={css.detail} key={focus} aria-live="polite">
           <div className={css.eyebrow}>ZY / {stations[focus].number} &nbsp; {project.label}</div>
-          <h1>{project.title}</h1>
+          <h1 data-ascii-heading>{project.title}</h1>
           <p>{project.text}</p>
           <small>{project.skills}</small>
           <div className={css.actions}>
             <button onClick={() => navigate(null)}>← Workbench</button>
-            {focus === "brain" && <a href="/atlas">Slice viewer ↗</a>}
+            {focus === "brain" && <Link href="/atlas" onNavigate={openAtlas}>Slice viewer ↗</Link>}
             {focus === "cube" && <a href="https://github.com/OstiumAxioma/VTK_Qt_SDF" target="_blank" rel="noreferrer">Source ↗</a>}
           </div>
         </section>}
@@ -151,7 +159,7 @@ export default function Workbench() {
                 {ids.map(id => <button key={id} onClick={() => navigate(id)}>
                   <small>{stations[id].number}</small>{stations[id].name}<span>↗</span>
                 </button>)}
-                <a href="/atlas"><small>04</small>Medical Slice Atlas<span>↗</span></a>
+                <Link href="/atlas" onNavigate={openAtlas}><small>04</small>Medical Slice Atlas<span>↗</span></Link>
               </div>
             </>}
             {panel && <button className={css.close} onClick={() => setPanel(null)}>Close ×</button>}

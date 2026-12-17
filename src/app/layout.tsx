@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import SceneTransition from "@/features/transition/SceneTransition";
 
 import "./globals.css";
 
@@ -9,14 +10,13 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   width: "device-width",
-  initialScale: 1,
-  themeColor: "#ffffff"
+  initialScale: 1
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="zh-CN">
-      <body>{children}</body>
+      <body><SceneTransition>{children}</SceneTransition></body>
     </html>
   );
 }

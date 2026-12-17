@@ -1,8 +1,7 @@
 .shell {
-  --page: #d4d8da;
   --margin: clamp(22px, 3.2vw, 80px);
   --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
-  background: radial-gradient(ellipse at 50% 45%, #e2e6e8 8%, var(--page) 85%);
+  background: var(--scene-background);
   color: #16191b;
   height: 100dvh;
   width: 100%;
@@ -23,8 +22,7 @@
   touch-action: manipulation;
 }
 .shell :is(button, a):is(:hover, [aria-expanded="true"]) { color: #a63218; }
-.stage { position: absolute; inset: 0; touch-action: none; user-select: none; opacity: 0; transition: opacity 560ms; }
-.shell[data-scene="ready"] .stage { opacity: 1; }
+.stage { position: absolute; inset: 0; touch-action: none; user-select: none; }
 .stage canvas { display: block; cursor: grab; touch-action: none; }
 .bar {
   position: absolute;
@@ -72,7 +70,7 @@
 .actions { display: flex; flex-wrap: wrap; gap: 24px; margin-top: 32px; pointer-events: auto; font: 14px/1.6 var(--mono); }
 .actions :is(button, a) { border-bottom: 1px solid; }
 .overlay, .shell .scrim { position: absolute; inset: 0; }
-.overlay { z-index: 3; background: #dce0e2bd; backdrop-filter: blur(16px); }
+.overlay { z-index: 3; background: color-mix(in srgb, var(--scene-background) 74%, transparent); backdrop-filter: blur(16px); }
 .shell .scrim { width: 100%; height: 100%; }
 .sheet {
   position: absolute;
@@ -112,6 +110,5 @@
   .sheet { padding-top: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .stage { transition: none; }
   .sheet, .detail { animation: none; }
 }

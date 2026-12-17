@@ -31,6 +31,7 @@ export function travel(id: Station) {
 
 export type Navigation = {
   go: (station: Station | null) => void;
+  capture: () => HTMLCanvasElement;
   dispose: () => void;
 };
 export type Events = {

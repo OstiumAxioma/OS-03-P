@@ -1,4 +1,5 @@
 import * as THREE from "three/webgpu";
+import { observeSceneBackground } from "@/lib/sceneTheme";
 import { lightStudio, tabletop } from "./studio";
 import { drawing } from "./drawing";
 import { batch, block, disposeTree } from "./assembly";
@@ -118,6 +119,7 @@ export async function mountScene(mount: HTMLElement, events: Events, signal: Abo
   let frame = 0;
   let disposed = false;
   let invalidate = () => {};
+  let stopTheme: (() => void) | undefined;
   function resize() {
     const { clientWidth: w, clientHeight: h } = mount;
     if (!w || !h) return;
@@ -135,6 +137,7 @@ export async function mountScene(mount: HTMLElement, events: Events, signal: Abo
     reduced.removeEventListener("change", invalidate);
     document.removeEventListener("visibilitychange", invalidate);
     observer.disconnect();
+    stopTheme?.();
     controls?.dispose();
     canvas.remove();
     disposeTree(scene);
@@ -159,6 +162,10 @@ export async function mountScene(mount: HTMLElement, events: Events, signal: Abo
     invalidate = () => {
       if (!frame && !disposed && !document.hidden) frame = requestAnimationFrame(draw);
     };
+    stopTheme = observeSceneBackground(color => {
+      composite?.setBackground(color);
+      invalidate();
+    });
     reduced.addEventListener("change", invalidate);
     document.addEventListener("visibilitychange", invalidate);
     controls = bindControls(canvas, camera, targets, events, invalidate, floor.aim);
@@ -203,7 +210,14 @@ export async function mountScene(mount: HTMLElement, events: Events, signal: Abo
     mount.appendChild(canvas);
     observer.observe(mount);
     draw(performance.now());
-    return { go: input.go, dispose };
+    return {
+      go: input.go, dispose,
+      capture() {
+        // A WebGL fallback canvas may have discarded the last presented frame.
+        if (!disposed) composite?.render();
+        return canvas;
+      }
+    };
   } catch (error) {
     dispose();
     throw error;

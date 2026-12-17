@@ -18,7 +18,8 @@
 }
 :root {
   color-scheme: light;
-  --scene-background: #ffffff;
+  /* Shared by the page, loading screen, workbench floor and slice renderer. */
+  --scene-background: #dce2e5;
   --ink: #050505;
   --soft-ink: rgba(5, 5, 5, 0.62);
   --hairline: rgba(5, 5, 5, 0.22);
@@ -48,13 +49,14 @@ a {
 }
 
 .atlas-shell {
+  --surface: var(--scene-background);
   position: relative;
   width: 100vw;
   height: 100dvh;
   min-height: 600px;
   overflow: hidden;
   isolation: isolate;
-  background: var(--scene-background);
+  background: var(--surface);
   transition:
     background 220ms ease,
     color 220ms ease;
@@ -62,7 +64,7 @@ a {
 
 .atlas-shell.is-dark {
   color-scheme: dark;
-  --scene-background: #050505;
+  --surface: color-mix(in srgb, var(--scene-background) 3%, black);
   --ink: #f7f7f7;
   --soft-ink: rgba(247, 247, 247, 0.62);
   --hairline: rgba(247, 247, 247, 0.2);
@@ -178,7 +180,7 @@ a {
 
 .upload-actions button:hover:not(:disabled),
 .upload-actions button:focus-visible {
-  background: color-mix(in srgb, var(--scene-background) 64%, var(--ink) 12%);
+  background: color-mix(in srgb, var(--surface) 64%, var(--ink) 12%);
   transform: translateY(-2px);
 }
 
@@ -298,26 +300,6 @@ a {
   display: block;
   width: 100%;
   height: 100%;
-  opacity: 0;
-  transition: opacity 700ms ease;
-}
-
-.webgl-stage.is-ready canvas {
-  opacity: 1;
-}
-
-.loading-label {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  font-size: 9px;
-  letter-spacing: 0.18em;
-  transform: translate(-50%, -50%);
-  transition: opacity 300ms ease;
-}
-
-.webgl-stage.is-ready .loading-label {
-  opacity: 0;
 }
 
 .slice-readout {
@@ -345,7 +327,7 @@ a {
   padding: 14px;
   border: 1px solid var(--hairline);
   border-radius: 0;
-  background: color-mix(in srgb, var(--scene-background) 58%, transparent);
+  background: color-mix(in srgb, var(--surface) 58%, transparent);
   color: var(--soft-ink);
   font-size: 9px;
   font-weight: 800;
@@ -354,9 +336,6 @@ a {
   backdrop-filter: blur(18px);
 }
 
-.atlas-shell.is-dark .lighting-panel {
-  background: rgba(5, 5, 5, 0.58);
-}
 
 .lighting-panel-header {
   display: flex;
@@ -806,11 +785,6 @@ kbd { padding: 3px 5px; border: 1px solid var(--hairline); font: 9px inherit; co
 .detail-sampling dt { color: var(--soft-ink); }
 .detail-sampling dd { margin: 0; font-variant-numeric: tabular-nums; }
 .detail-footnote { display: flex; justify-content: space-between; gap: 12px; border-top: 1px solid var(--hairline); padding-top: 17px; margin-top: 20px; font-size: 7px; letter-spacing: .06em; color: var(--soft-ink); }
-.scene-ready .brand { animation: archive-text-enter 900ms both; }
-.scene-ready .viewer-copy { animation: archive-text-enter 1000ms 350ms both; }
-.scene-ready .selection-actions { animation: archive-text-enter 1000ms 750ms both; }
-.scene-ready.is-inspecting .viewer-copy, .scene-ready.is-inspecting .selection-actions { animation: none; }
-@keyframes archive-text-enter { from { opacity: 0; translate: 0 14px; filter: blur(4px); } to { opacity: 1; translate: 0 0; filter: blur(0); } }
 
 @media (min-width: 881px) and (max-height: 760px) {
   .atlas-header { padding-top: 27px; }
@@ -860,7 +834,7 @@ kbd { padding: 3px 5px; border: 1px solid var(--hairline); font: 9px inherit; co
   .readout-label { font-size: 7px; }
   .inspection-back { top: 109px; left: 20px; font-size: 11px; gap: 10px; }
   .inspection-back > span { display: none; }
-  .inspection-content { left: 20px; top: 47%; width: calc(100% - 40px); max-height: calc(53% - 57px); padding-right: 4px; background: color-mix(in srgb, var(--scene-background) 90%, transparent); }
+  .inspection-content { left: 20px; top: 47%; width: calc(100% - 40px); max-height: calc(53% - 57px); padding-right: 4px; background: color-mix(in srgb, var(--surface) 90%, transparent); }
   .inspection-content h2 { font-size: 26px; margin: 16px 0 9px; }
   .detail-title-cn { font-size: 17px; }
   .detail-rule { margin-top: 15px; }

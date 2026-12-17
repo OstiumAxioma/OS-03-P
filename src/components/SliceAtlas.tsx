@@ -1,12 +1,17 @@
 "use client";
 
 import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useSceneTransition } from "@/features/transition/SceneTransition";
+import { observeSceneBackground } from "@/lib/sceneTheme";
+import { atlasBackground } from "@/lib/atlasBackground";
 import * as THREE from "three/webgpu";
 import { float, texture as textureNode, uniform } from "three/tsl";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import SliceDetails from "@/components/SliceDetails";
 import { createSliceLabel, disposeHardware, loadSliceHardware } from "@/lib/sliceHardware";
+import { SlicePreparation } from "@/lib/slicePreparation";
 
 import { decodeBase64Bytes } from "@/lib/studyClient";
 import type { StudyErrorPayload, StudyKind, StudyPayload } from "@/lib/studyTypes";
@@ -43,8 +48,6 @@ import { createTissueExtrusionSurface } from "@/lib/tissueExtrusion";
 const SLICE_BOTTOM_Y = -3.95 / 2;
 const SHADOW_RECEIVER_Y = SLICE_BOTTOM_Y - 0.11;
 const CONTACT_SHADOW_Y = SLICE_BOTTOM_Y - 0.095;
-// Keep the radiance sampled by transmission in the same range as the studio.
-const ACES_BACKGROUND_COMPENSATION = 1;
 const GLASS_EDGE_ENVIRONMENT_GAIN = 1.35;
 const ACTIVE_GLASS_OPTICAL_THICKNESS_RATIO = 0.24;
 const ACRYLIC_TRANSMISSION = 0.9;
@@ -70,9 +73,9 @@ const HDR_KNOB_DOT_COUNT = 30;
 const HDR_KNOB_OUTER_TICKS = 60;
 const HDR_KNOB_INNER_TICKS = 60;
 const HDR_KNOB_DOT_RADIUS = 88;
-const LIGHT_SCENE_COLORS = {
-  light: { background: "#ffffff", fog: "#ffffff", ground: 0x111111, groundOpacity: 0.18 },
-  dark: { background: "#050505", fog: "#050505", ground: 0x050505, groundOpacity: 0.28 }
+const SHADOW = {
+  light: { color: 0x111111, opacity: 0.18 },
+  dark: { color: 0x050505, opacity: 0.28 }
 };
 
 type LightingControls = {
@@ -140,6 +143,7 @@ function setMaterialFog(material: FogAwareMaterial, enabled: boolean) {
 }
 
 export default function SliceAtlas() {
+  const transition = useSceneTransition();
   const mountRef = useRef<HTMLDivElement>(null);
   const dicomInputRef = useRef<HTMLInputElement>(null);
   const niftiInputRef = useRef<HTMLInputElement>(null);
@@ -154,6 +158,7 @@ export default function SliceAtlas() {
   const hdrKnobLastAngleRef = useRef(0);
   const thicknessScaleRef = useRef(DEFAULT_SLICE_THICKNESS_SCALE);
   const visibleSliceCountRef = useRef(DEFAULT_VISIBLE_SLICE_COUNT);
+  const displayedIndicesRef = useRef<number[]>([]);
   const lightingRef = useRef<LightingControls>({
     rotation: 0,
     hdrIntensity: 0.65,
@@ -166,6 +171,7 @@ export default function SliceAtlas() {
   const [lightingOpen, setLightingOpen] = useState(false);
   const [thicknessScale, setThicknessScale] = useState(DEFAULT_SLICE_THICKNESS_SCALE);
   const [requestedVisibleSliceCount, setRequestedVisibleSliceCount] = useState(DEFAULT_VISIBLE_SLICE_COUNT);
+  const [displayedSliceCount, setDisplayedSliceCount] = useState(DEFAULT_VISIBLE_SLICE_COUNT);
   const [lightingControls, setLightingControls] = useState<LightingControls>(lightingRef.current);
   const [ready, setReady] = useState(false);
   const [study, setStudy] = useState<StudyPayload | null>(null);
@@ -174,7 +180,7 @@ export default function SliceAtlas() {
   const [uploadMessage, setUploadMessage] = useState("选择服务器要处理的医学影像。");
   const slicePoolSize = study?.slices.length || SLICE_TEXTURE_POOL_SIZE;
   const visibleSliceCount = clampVisibleSliceCount(requestedVisibleSliceCount, slicePoolSize);
-  const visibleSliceIndices = selectVisibleSliceIndices(slicePoolSize, visibleSliceCount);
+  const visibleSliceIndices = selectVisibleSliceIndices(slicePoolSize, displayedSliceCount);
   visibleSliceCountRef.current = visibleSliceCount;
 
   const observeSlice = () => {
@@ -306,11 +312,13 @@ export default function SliceAtlas() {
           return;
         }
         const payload = body as StudyPayload;
-        setStudy(payload);
-        setUploadPhase("ready");
-        setUploadMessage(
-          `已生成 ${payload.slices.length} 层 ${payload.intensityMapping === "hu" ? "HU" : "归一化"} 组织纹理，原始上传文件已删除。`
-        );
+        transition.replaceStudy(() => {
+          setStudy(payload);
+          setUploadPhase("ready");
+          setUploadMessage(
+            `已生成 ${payload.slices.length} 层 ${payload.intensityMapping === "hu" ? "HU" : "归一化"} 组织纹理，原始上传文件已删除。`
+          );
+        });
       } catch {
         setUploadPhase("error");
         setUploadMessage("服务器返回了无法识别的响应。");
@@ -327,6 +335,8 @@ export default function SliceAtlas() {
     setReady(false);
     const slicePoolCount = study?.slices.length || SLICE_TEXTURE_POOL_SIZE;
     const initialVisibleIndices = selectVisibleSliceIndices(slicePoolCount, visibleSliceCountRef.current);
+    displayedIndicesRef.current = initialVisibleIndices;
+    setDisplayedSliceCount(initialVisibleIndices.length);
     const initialActive: number | null = null;
     activeRef.current = initialActive;
     focusedSliceRef.current = null;
@@ -334,8 +344,7 @@ export default function SliceAtlas() {
     setInspectionOpen(false);
     setActiveSlice(initialActive);
 
-    const sceneBackground = new THREE.Color(LIGHT_SCENE_COLORS.light.background);
-    const displaySceneBackground = sceneBackground.clone().multiplyScalar(ACES_BACKGROUND_COMPENSATION);
+    const displaySceneBackground = new THREE.Color();
     const scene = new THREE.Scene();
     scene.background = displaySceneBackground;
     scene.fog = new THREE.Fog(displaySceneBackground, 13, 25);
@@ -346,7 +355,7 @@ export default function SliceAtlas() {
 
     const renderer = new THREE.WebGPURenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.setSize(mount.clientWidth, mount.clientHeight);
+    renderer.setSize(Math.max(1, mount.clientWidth), Math.max(1, mount.clientHeight));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = lightingRef.current.exposure;
@@ -357,11 +366,11 @@ export default function SliceAtlas() {
     renderer.domElement.setAttribute("aria-hidden", "true");
     mount.appendChild(renderer.domElement);
 
-    const hemisphereLight = new THREE.HemisphereLight(0xfffaf5, 0xb4a18c, 0.65);
+    const hemisphereLight = new THREE.HemisphereLight(0xffffff, 0xa4a4a4, 0.65);
     hemisphereLight.position.set(0, 1, 0);
     scene.add(hemisphereLight);
 
-    const keyLight = new THREE.DirectionalLight(0xfff7ed, 2.1);
+    const keyLight = new THREE.DirectionalLight(0xffffff, 2.1);
     keyLight.position.set(-6, 14, 5);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.set(2048, 2048);
@@ -377,7 +386,7 @@ export default function SliceAtlas() {
     keyLight.shadow.camera.updateProjectionMatrix();
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0xffeee2, 1.3);
+    const rimLight = new THREE.DirectionalLight(0xffffff, 1.3);
     rimLight.position.set(3, 5, -8);
     scene.add(rimLight);
     const fillLight = new THREE.DirectionalLight(0xffffff, 0.65);
@@ -508,13 +517,14 @@ export default function SliceAtlas() {
       sssScaleNodes.push(sssScaleNode);
 
       const shellMaterial = new THREE.MeshPhysicalNodeMaterial({
+        fog: false,
         color: 0xffffff,
         roughness: 0.24,
         metalness: 0,
         transmission: ACRYLIC_TRANSMISSION,
         thickness: sliceDimensions.thickness * thicknessScaleRef.current,
         ior: 1.49,
-        attenuationColor: new THREE.Color(0xeee5da),
+        attenuationColor: new THREE.Color(0xffffff),
         attenuationDistance: 3.5,
         dispersion: 0.25,
         opacity: ACRYLIC_OPACITY,
@@ -645,7 +655,7 @@ export default function SliceAtlas() {
       scene.add(group);
     });
 
-    const groundMaterial = new THREE.ShadowNodeMaterial({ color: LIGHT_SCENE_COLORS.light.ground, opacity: LIGHT_SCENE_COLORS.light.groundOpacity, transparent: true });
+    const groundMaterial = new THREE.ShadowNodeMaterial({ ...SHADOW.light, transparent: true });
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(30, 30),
       groundMaterial
@@ -709,7 +719,7 @@ export default function SliceAtlas() {
       }
       if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
       event.preventDefault();
-      const visibleIndices = selectVisibleSliceIndices(slicePoolCount, visibleSliceCountRef.current);
+      const visibleIndices = displayedIndicesRef.current;
       if (visibleIndices.length === 0) return;
       const direction = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : -1;
       const activeRank = activeRef.current === null ? -1 : visibleIndices.indexOf(activeRef.current);
@@ -729,7 +739,9 @@ export default function SliceAtlas() {
     const resize = () => {
       const width = mount.clientWidth;
       const height = mount.clientHeight;
-      const aspect = width / Math.max(height, 1);
+      // A departing route can be hidden before React releases its renderer.
+      if (!width || !height) return;
+      const aspect = width / height;
       const vertical = aspect < 0.8 ? 6.4 : 4.7;
       camera.left = -vertical * aspect;
       camera.right = vertical * aspect;
@@ -745,20 +757,86 @@ export default function SliceAtlas() {
     let animationFrame = 0;
     let disposed = false;
     let environmentTarget: THREE.RenderTarget | null = null;
+    const preparation = new SlicePreparation(initialVisibleIndices);
+    let currentVisibleIndices = initialVisibleIndices;
+    let currentVisibleRanks = new Map(currentVisibleIndices.map((index, rank) => [index, rank]));
+    let lastRequestedCount = initialVisibleIndices.length;
+    let requestChangedAt = 0;
+    let preparationTimer: number | undefined;
+    let preparationFailed = false;
+    const preparationTarget = new THREE.RenderTarget(1, 1, {
+      type: THREE.HalfFloatType,
+      colorSpace: THREE.LinearSRGBColorSpace,
+      samples: renderer.samples
+    });
+
+    // Compile against the SAME scene/camera/lights as rendering. This also uploads
+    // geometry and textures. Temporarily restrict traversal, restoring visibility
+    // synchronously before the async GPU pipeline promises settle.
+    const prepareSlice = (index: number) => {
+      const previousTarget = renderer.getRenderTarget();
+      const size = renderer.getDrawingBufferSize(new THREE.Vector2());
+      preparationTarget.setSize(size.x, size.y);
+      renderer.setRenderTarget(preparationTarget);
+      const visibility = panelGroups.map((group) => group.visible);
+      const culled: Array<[THREE.Object3D, boolean]> = [];
+      panelGroups.forEach((group, i) => { group.visible = i === index; });
+      panelGroups[index].traverse((object) => {
+        culled.push([object, object.frustumCulled]);
+        object.frustumCulled = false;
+      });
+      try {
+        return renderer.compileAsync(scene, camera);
+      } finally {
+        renderer.setRenderTarget(previousTarget);
+        panelGroups.forEach((group, i) => { group.visible = visibility[i]; });
+        culled.forEach(([object, value]) => { object.frustumCulled = value; });
+      }
+    };
+    let pageColor = "";
     let previousDarkMode: boolean | null = null;
+    const stopTheme = observeSceneBackground(color => {
+      pageColor = color;
+      previousDarkMode = null;
+    });
+    let measuredCount = -1;
     const render = () => {
+      const frameStart = performance.now();
       const delta = Math.min(clock.getDelta(), 0.05);
       const elapsed = clock.elapsedTime;
       entranceTime = elapsed;
       const damping = reducedMotion ? 1000 : 6.2;
       const lighting = lightingRef.current;
       const lightingAngle = THREE.MathUtils.degToRad(lighting.rotation);
-      const sceneColors = lighting.darkMode ? LIGHT_SCENE_COLORS.dark : LIGHT_SCENE_COLORS.light;
-      const sceneColor = new THREE.Color(sceneColors.background).multiplyScalar(ACES_BACKGROUND_COMPENSATION);
-      const fogColor = new THREE.Color(sceneColors.fog).multiplyScalar(ACES_BACKGROUND_COMPENSATION);
-      const currentVisibleIndices = selectVisibleSliceIndices(slicePoolCount, visibleSliceCountRef.current);
+      const requestedCount = visibleSliceCountRef.current;
+      if (requestedCount !== lastRequestedCount) {
+        lastRequestedCount = requestedCount;
+        requestChangedAt = performance.now();
+        preparation.request(selectVisibleSliceIndices(slicePoolCount, requestedCount));
+        if (new URLSearchParams(window.location.search).has("cold-baseline")) {
+          selectVisibleSliceIndices(slicePoolCount, requestedCount).forEach((index) => preparation.complete(index));
+        }
+      }
+      const nextVisibleIndices = preparation.commit();
+      if (nextVisibleIndices) {
+        const nextSet = new Set(nextVisibleIndices);
+        if (activeRef.current !== null && !nextSet.has(activeRef.current)) {
+          activeRef.current = null;
+          setActiveSlice(null);
+        }
+        currentVisibleIndices.forEach((index) => {
+          if (nextSet.has(index)) return;
+          panelGroups[index].visible = false;
+          contactShadows[index].visible = false;
+          contactShadowMaterials[index].opacity = 0;
+        });
+        currentVisibleIndices = nextVisibleIndices;
+        currentVisibleRanks = new Map(currentVisibleIndices.map((index, rank) => [index, rank]));
+        displayedIndicesRef.current = currentVisibleIndices;
+        setDisplayedSliceCount(currentVisibleIndices.length);
+      }
       const focusedSlice = focusedSliceRef.current;
-      const focusedVisibleRank = focusedSlice === null ? -1 : currentVisibleIndices.indexOf(focusedSlice);
+      const focusedVisibleRank = focusedSlice === null ? -1 : currentVisibleRanks.get(focusedSlice) ?? -1;
       if (focusedSlice !== null && focusedVisibleRank < 0) {
         focusedSliceRef.current = null;
       }
@@ -774,17 +852,18 @@ export default function SliceAtlas() {
       if (activeRef.current !== previousActive) {
         previousActive = activeRef.current;
         waveAge = 0;
-        waveRank = activeRef.current === null ? -1 : currentVisibleIndices.indexOf(activeRef.current);
+        waveRank = activeRef.current === null ? -1 : currentVisibleRanks.get(activeRef.current) ?? -1;
       }
       waveAge += delta;
       if (inspectionRef.current && focusedSliceRef.current !== null) retainedInspectionIndex = focusedSliceRef.current;
 
-      if (previousDarkMode !== lighting.darkMode) {
-        scene.background = sceneColor;
-        if (scene.fog) scene.fog.color.copy(fogColor);
-        renderer.setClearColor(sceneColor, 1);
-        groundMaterial.color.set(sceneColors.ground);
-        groundMaterial.opacity = sceneColors.groundOpacity;
+      if (previousDarkMode !== lighting.darkMode || renderer.toneMappingExposure !== lighting.exposure) {
+        const shadow = lighting.darkMode ? SHADOW.dark : SHADOW.light;
+        displaySceneBackground.copy(atlasBackground(pageColor, lighting.exposure, lighting.darkMode));
+        if (scene.fog) scene.fog.color.copy(displaySceneBackground);
+        renderer.setClearColor(displaySceneBackground, 1);
+        groundMaterial.color.set(shadow.color);
+        groundMaterial.opacity = shadow.opacity;
         previousDarkMode = lighting.darkMode;
       }
       renderer.toneMappingExposure = lighting.exposure;
@@ -796,41 +875,14 @@ export default function SliceAtlas() {
       keyLight.intensity = 2.1 * lighting.hdrIntensity / 0.65;
       rimLight.intensity = 1.3 * lighting.hdrIntensity / 0.65;
 
-      panelGroups.forEach((group, index) => {
-        const visibleRank = currentVisibleIndices.indexOf(index);
-        const isVisible = visibleRank >= 0;
+      currentVisibleIndices.forEach((index, visibleRank) => {
+        const group = panelGroups[index];
         const wasVisible = group.visible;
-        const inactiveVisual = getSliceVisualState(false);
         const visualThickness = getVisibleTissueExtrusionThickness(baseThicknesses[index]);
         const stackThickness = visualThickness * thicknessScaleRef.current;
         const hasActiveSlice = activeRef.current !== null;
         const contactShadow = contactShadows[index];
         const contactShadowMaterial = contactShadowMaterials[index];
-
-        if (!isVisible) {
-          group.visible = false;
-          contactShadow.visible = false;
-          contactShadowMaterial.opacity = 0;
-          group.position.set(
-            group.userData.base.x,
-            group.userData.base.y,
-            getSliceStackZ(index, slicePoolCount, stackThickness)
-          );
-          group.scale.set(1, 1, thicknessScaleRef.current);
-          tissueMaterialGroups[index].forEach((material) => {
-            material.color.setScalar(study ? inactiveVisual.tissueIntensity : 0);
-            setMaterialFog(material, true);
-          });
-          sssScaleNodes[index].value = TISSUE_SSS_SCALE_BASE * inactiveVisual.sssScale;
-          shellMaterials[index].transmission = study && hasActiveSlice ? BACKGROUND_GLASS_TRANSMISSION : ACRYLIC_TRANSMISSION;
-          shellMaterials[index].opacity = study && hasActiveSlice ? BACKGROUND_ACRYLIC_OPACITY : ACRYLIC_OPACITY;
-          shellMaterials[index].thickness = visualThickness * thicknessScaleRef.current;
-          setMaterialFog(shellMaterials[index], false);
-          shellMaterials[index].envMapIntensity = inactiveVisual.edgeOpacity * GLASS_EDGE_ENVIRONMENT_GAIN;
-          shellEdgeMaterials[index].color.set(lighting.darkMode ? 0xf7f7f7 : 0x050505);
-          shellEdgeMaterials[index].opacity = study && hasActiveSlice ? 0.08 : ACRYLIC_EDGE_OPACITY;
-          return;
-        }
 
         const isActive = activeRef.current === index;
         tissueMaterialGroups[index].forEach((material) => setMaterialFog(material, true));
@@ -852,14 +904,16 @@ export default function SliceAtlas() {
           group.scale.set(1, 1, thicknessScaleRef.current);
         }
         group.visible = true;
-        const entryLift = getEntryLift(visibleRank, currentVisibleIndices.length, elapsed, reducedMotion);
+        // Hold the first pose while the matching character image resolves.
+        const arrival = Math.max(0, elapsed - 0.5);
+        const entryLift = getEntryLift(visibleRank, currentVisibleIndices.length, arrival, reducedMotion) * 0.58;
         const ripple = reducedMotion || waveRank < 0 ? 0 : getSelectionWave(visibleRank - waveRank, waveAge) * (1 - cameraSpring.value);
         const idle = isActive && !inspectionRef.current && waveAge > 2.5 && !reducedMotion ? 0.025 * Math.sin(elapsed * 0.78) * smoothStep((waveAge - 2.5) / 1.5) : 0;
         if (reducedMotion) heightSprings[index].value = target.y;
         else stepSpring(heightSprings[index], target.y + ripple + idle, 6.2, delta);
         group.position.x = target.x;
         group.position.y = heightSprings[index].value + entryLift;
-        const entranceZ = reducedMotion ? 0 : -8 * (1 - smoothStep(elapsed / 2.3));
+        const entranceZ = reducedMotion ? 0 : -2.4 * (1 - smoothStep(arrival / 2.3));
         group.position.z = THREE.MathUtils.damp(group.position.z - (group.userData.entranceZ ?? 0), target.z, damping, delta);
         // Entrance is a shared track move; extraction remains strictly Y-only.
         group.position.z += entranceZ;
@@ -959,7 +1013,7 @@ export default function SliceAtlas() {
       const targetAim = new THREE.Vector3(0, 0.05, 0).lerp(inspected?.position ?? new THREE.Vector3(), detail);
       targetAim.addScaledVector(right, (0.5 - anchorX) * span * aspect);
       targetAim.addScaledVector(up, (anchorY - 0.5) * span);
-      if (reducedMotion) cameraAim.copy(targetAim);
+      if (reducedMotion || measuredCount < 0) cameraAim.copy(targetAim);
       else cameraAim.lerp(targetAim, 1 - Math.exp(-delta * 6));
       camera.position.copy(cameraAim).addScaledVector(direction, 22);
       camera.lookAt(cameraAim);
@@ -981,16 +1035,38 @@ export default function SliceAtlas() {
       renderer.setScissorTest(false);
       renderer.clear();
       renderer.render(scene, camera);
+      if (measuredCount !== currentVisibleIndices.length) {
+        console.info("slice-count-frame", currentVisibleIndices.length, performance.now() - frameStart);
+        measuredCount = currentVisibleIndices.length;
+      }
       animationFrame = window.requestAnimationFrame(render);
+      // Coalesce fast slider input; prepare at most one cold slice between frames.
+      if (!preparationFailed && preparationTimer === undefined && performance.now() - requestChangedAt >= 80) {
+        const next = preparation.takeNext();
+        if (next !== null) {
+          preparationTimer = window.setTimeout(() => {
+            preparationTimer = undefined;
+            if (disposed) return;
+            void prepareSlice(next).then(() => {
+              if (!disposed) preparation.complete(next);
+            }).catch((error) => {
+              if (disposed) return;
+              preparationFailed = true;
+              console.error("Slice preparation failed", error);
+              setUploadPhase("error");
+              setUploadMessage("新增切片准备失败，请重新载入影像后重试。");
+            });
+          }, 0);
+        }
+      }
     };
 
     const initializeRenderer = async () => {
       try {
+        console.info("slice-init-start");
         await renderer.init();
-        if (disposed) {
-          renderer.dispose();
-          return;
-        }
+        console.info("slice-init-backend");
+        if (disposed) return;
 
         const roomEnvironment = new RoomEnvironment();
         const pmremGenerator = new THREE.PMREMGenerator(renderer);
@@ -1006,37 +1082,48 @@ export default function SliceAtlas() {
             }
           });
         }
-        if (disposed) {
-          environmentTarget.dispose();
-          renderer.dispose();
-          return;
-        }
+        if (disposed) return;
 
         scene.environment = environmentTarget.texture;
         scene.environmentIntensity = lightingRef.current.hdrIntensity;
         scene.environmentRotation.y = THREE.MathUtils.degToRad(lightingRef.current.rotation);
         const hardware = await loadSliceHardware();
+        console.info("slice-init-hardware");
         if (disposed) {
           disposeHardware(hardware);
           return;
         }
         hardwareMounts.forEach((mount) => mount.add(hardware.clone(true)));
         clock.start();
-        setReady(true);
         render();
+        setReady(true);
+        transition.present("/atlas", () => {
+          if (disposed) return null;
+          renderer.clear();
+          renderer.render(scene, camera);
+          return renderer.domElement;
+        });
       } catch (error) {
         console.error("Slice scene initialization failed", error);
         if (!disposed) {
           setUploadPhase("error");
           setUploadMessage("场景初始化失败，请刷新以重新加载渲染器与模型资源。");
+          transition.present("/atlas", () => null);
         }
       }
     };
-    void initializeRenderer();
+    // The initial Strict Mode effect can be unmounted before the GPU backend
+    // is ready. Only the cleanup owns disposal, after pending work has ended.
+    const initialization = Promise.resolve().then(() => {
+      if (!disposed) return initializeRenderer();
+    });
 
     return () => {
       disposed = true;
+      stopTheme();
       window.cancelAnimationFrame(animationFrame);
+      window.clearTimeout(preparationTimer);
+      preparationTarget.dispose();
       resizeObserver.disconnect();
       renderer.domElement.removeEventListener("pointermove", updatePointer);
       renderer.domElement.removeEventListener("pointerdown", focusActiveSlice);
@@ -1060,15 +1147,17 @@ export default function SliceAtlas() {
       geometries.forEach((geometry) => geometry.dispose());
       materials.forEach((material) => material.dispose());
       dataTextures.forEach((texture) => texture.dispose());
-      environmentTarget?.dispose();
-      renderer.dispose();
+      void initialization.then(() => {
+        environmentTarget?.dispose();
+        if (renderer.hasInitialized()) renderer.dispose();
+      });
       renderer.domElement.remove();
     };
-  }, [study]);
+  }, [study, transition]);
 
   const activeVisibleRank = activeSlice === null ? -1 : visibleSliceIndices.indexOf(activeSlice);
   const displaySlice = activeVisibleRank < 0 ? "—" : String(activeVisibleRank + 1).padStart(2, "0");
-  const progress = activeVisibleRank < 0 ? 0 : ((activeVisibleRank + 1) / visibleSliceCount) * 100;
+  const progress = activeVisibleRank < 0 ? 0 : ((activeVisibleRank + 1) / visibleSliceIndices.length) * 100;
   const busy = uploadPhase === "uploading" || uploadPhase === "processing";
   const hdrKnobValue = (lightingControls.rotation / 360) * 100;
   const hdrKnobFilledDots = Math.round((hdrKnobValue / 100) * HDR_KNOB_DOT_COUNT);
@@ -1076,11 +1165,14 @@ export default function SliceAtlas() {
   return (
     <main className={`atlas-shell${lightingControls.darkMode ? " is-dark" : ""}${inspectionOpen ? " is-inspecting" : ""}${ready ? " scene-ready" : ""}`}>
       <header className="atlas-header">
-        <a className="brand" href="/" aria-label="返回 Zhong Yun 个人主页">
+        <Link className="brand" href="/" aria-label="返回 Zhong Yun 个人主页" onNavigate={event => {
+          event.preventDefault();
+          transition.navigate("/");
+        }}>
           <strong>OS-03-P</strong>
           <span>VOLUMETRIC STUDY</span>
           <span>SLICE <b>ARCHIVE</b></span>
-        </a>
+        </Link>
         <div className="study-meta">
           <span>
             {study
@@ -1094,7 +1186,7 @@ export default function SliceAtlas() {
 
       <section className="viewer-copy" aria-labelledby="atlas-title" inert={inspectionOpen} aria-hidden={inspectionOpen}>
         <p className="eyebrow">INTERNAL DATABASE / 组织影像</p>
-        <h1 id="atlas-title">
+        <h1 id="atlas-title" data-ascii-heading>
           TISSUE<br />IN LAYERS.
         </h1>
         <p className="intro">逐层浏览，观察组织的空间结构。<br />选择影像，建立你的切片档案。</p>
@@ -1159,7 +1251,7 @@ export default function SliceAtlas() {
           <label className="viewer-control">
             <span className="viewer-control-label">
               <span>VISIBLE SLICES</span>
-              <output>{visibleSliceCount} / {slicePoolSize}</output>
+              <output>{visibleSliceCount} / {slicePoolSize}{ready && displayedSliceCount !== visibleSliceCount ? " · 准备中" : ""}</output>
             </span>
             <input
               type="range"
@@ -1188,14 +1280,12 @@ export default function SliceAtlas() {
         tabIndex={inspectionOpen ? -1 : 0}
         role="application"
         aria-label="三维医学切片查看器。鼠标悬停预览，点击或方向键选择并居中，按 Enter 观察切片。"
-      >
-        <span className="loading-label">INITIALIZING SSS</span>
-      </div>
+      />
 
       <div className="selection-actions" inert={inspectionOpen} aria-hidden={inspectionOpen}>
         <div className="selection-kicker">SELECTED SLICE / 当前切片</div>
         <div className="selection-title">{activeSlice === null ? "选择一张切片" : `SLICE NUMBER: S-${String((study?.slices[activeSlice]?.sourceIndex ?? activeSlice) + 1).padStart(3, "0")}`}</div>
-        <button ref={observeButtonRef} className="observe-button" type="button" disabled={!ready} onClick={observeSlice}><span>观察切片</span><span>ACCESS SLICE</span></button>
+        <button ref={observeButtonRef} className="observe-button" type="button" disabled={!ready || displayedSliceCount !== visibleSliceCount} onClick={observeSlice}><span>观察切片</span><span>ACCESS SLICE</span></button>
       </div>
 
       <SliceDetails study={study} index={inspectionIndex} open={inspectionOpen} panelRef={inspectionPanelRef} onClose={closeInspection} />
@@ -1203,7 +1293,7 @@ export default function SliceAtlas() {
       <aside className="slice-readout" aria-live="polite" aria-hidden={inspectionOpen}>
         <span className="readout-label">ARCHIVE / SELECT</span>
         <span className="readout-number">{displaySlice}</span>
-        <span className="readout-total">/ {String(visibleSliceCount).padStart(2, "0")}</span>
+        <span className="readout-total">/ {String(visibleSliceIndices.length).padStart(2, "0")}</span>
       </aside>
 
       <aside id="lighting-controls" className="lighting-panel" aria-label="HDR 光照调试控制" hidden={!lightingOpen}>

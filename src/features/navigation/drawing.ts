@@ -47,7 +47,10 @@ export function drawing(renderer: THREE.WebGPURenderer, scene: THREE.Scene, came
   const base = mix(ground, vec3(dot(ground, vec3(0.253, 0.627, 0.12))), pigment);
   const copper = smoothstep(0.16, 0.44, sceneColor.r.sub(sceneColor.g));
   const enamel = base.add(chroma.mul(mix(0.22, 0.60, pigment).add(copper.mul(0.16)))).clamp(0.045, 1);
-  const plate = rtt(vec4(mix(enamel, ink, seam.add(silhouette)), 1), null, null, { type: THREE.UnsignedByteType });
+  const background = uniform(new THREE.Vector3());
+  const floorLight = dot(enamel, vec3(0.253, 0.627, 0.12)).div(0.891);
+  const tinted = mix(background.mul(floorLight), enamel, surface.a);
+  const plate = rtt(vec4(mix(tinted, ink, seam.add(silhouette)), 1), null, null, { type: THREE.UnsignedByteType });
 
   // Sample the finished plate through a curved screen. A static phosphor mask
   // and sub-pixel registration offset keep the camera still when input stops.
@@ -70,6 +73,10 @@ export function drawing(renderer: THREE.WebGPURenderer, scene: THREE.Scene, came
   output.outputNode = vec4(signal.mul(scan), 1);
   const size = new THREE.Vector2();
   return {
+    setBackground(css: string) {
+      const { r, g, b } = new THREE.Color(css).convertLinearToSRGB();
+      background.value.set(r, g, b);
+    },
     render() {
       renderer.getDrawingBufferSize(size);
       units.value = (camera.far - camera.near) * size.x / (camera.right - camera.left);
