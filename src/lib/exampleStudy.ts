@@ -1,3 +1,4 @@
+import { mapNormalizedToTissue } from "./medicalVolume";
 import { basePath } from "./sitePath";
 import type { StudyKind, StudyPayload } from "./studyTypes";
 
@@ -44,21 +45,23 @@ export async function loadExampleStudy(signal: AbortSignal): Promise<StudyPayloa
   if (bytes.length !== planeSize * sourceIndices.length) throw new Error("Invalid MR slice length");
 
   // The file already follows the viewer's bottom-up texture convention.
-  // Keep luminance separate from coverage, including the lowest nonzero levels.
+  // The published 8-bit samples are already normalized to a common window.
+  const tissue = Array.from({ length: 256 }, (_, value) => mapNormalizedToTissue(value / 255));
   const diffuse = new Uint8Array(planeSize * 4);
   const thickness = new Uint8Array(planeSize);
-  const roughnessBase64 = encodeTexture(new Uint8Array(planeSize).fill(255));
+  const roughness = new Uint8Array(planeSize);
   const slices = sourceIndices.map((sourceIndex, slice) => {
     const offset = slice * planeSize;
     for (let i = 0; i < planeSize; i++) {
-      const value = bytes[offset + i];
-      const p = 4 * i;
-      diffuse[p] = diffuse[p + 1] = diffuse[p + 2] = value;
-      diffuse[p + 3] = value === 0 ? 0 : 255;
-      thickness[i] = value === 0 ? 0 : 128;
+      const sample = tissue[bytes[offset + i]];
+      diffuse.set(sample.color, 4 * i);
+      diffuse[4 * i + 3] = sample.alpha;
+      roughness[i] = sample.roughness;
+      thickness[i] = sample.thickness;
     }
     return {
-      sourceIndex, width, height, roughnessBase64,
+      sourceIndex, width, height,
+      roughnessBase64: encodeTexture(roughness),
       diffuseBase64: encodeTexture(diffuse),
       thicknessBase64: encodeTexture(thickness)
     };

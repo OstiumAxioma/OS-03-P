@@ -59,9 +59,7 @@ const BACKGROUND_GLASS_ENVIRONMENT_RATIO = 0.85;
 const BACKGROUND_ACRYLIC_OPACITY = 0.5;
 const ACRYLIC_EDGE_OPACITY = 0.07;
 const ACTIVE_ACRYLIC_EDGE_OPACITY = 0.16;
-// Reserve headroom for the bright end of the T1 window under the studio lights.
-const TISSUE_GAIN = PAGES_DEMO ? 0.15 : 1;
-const TISSUE_SSS_SCALE_BASE = PAGES_DEMO ? 0.06 : 5.2;
+const TISSUE_SSS_SCALE_BASE = 5.2;
 const CONTACT_SHADOW_BASE_OPACITY = 0.082;
 const CONTACT_SHADOW_ACTIVE_OPACITY = 0.22;
 const CONTACT_SHADOW_INACTIVE_OPACITY = 0.036;
@@ -459,22 +457,18 @@ export default function SliceAtlas() {
       diffuseTexture.needsUpdate = true;
       dataTextures.add(diffuseTexture);
 
-      // Three reads roughness from the green channel. Use a uniform matte
-      // finish on the MR example so highlights do not mask its grayscale.
-      const roughnessTexture = PAGES_DEMO ? null : new THREE.DataTexture(
+      const roughnessTexture = new THREE.DataTexture(
         roughnessBytes,
         textureWidth,
         textureHeight,
         THREE.RedFormat,
         THREE.UnsignedByteType
       );
-      if (roughnessTexture) {
-        roughnessTexture.minFilter = THREE.LinearFilter;
-        roughnessTexture.magFilter = THREE.LinearFilter;
-        roughnessTexture.generateMipmaps = false;
-        roughnessTexture.needsUpdate = true;
-        dataTextures.add(roughnessTexture);
-      }
+      roughnessTexture.minFilter = THREE.LinearFilter;
+      roughnessTexture.magFilter = THREE.LinearFilter;
+      roughnessTexture.generateMipmaps = false;
+      roughnessTexture.needsUpdate = true;
+      dataTextures.add(roughnessTexture);
 
       const thicknessTexture = new THREE.DataTexture(
         thicknessBytes,
@@ -519,19 +513,17 @@ export default function SliceAtlas() {
 
       const sssScaleNode = uniform(TISSUE_SSS_SCALE_BASE * initialVisual.sssScale);
       const tissueMaterial = new THREE.MeshSSSNodeMaterial({
-        color: new THREE.Color().setScalar(initialVisual.tissueIntensity * TISSUE_GAIN),
+        color: new THREE.Color().setScalar(initialVisual.tissueIntensity),
         map: diffuseTexture,
         roughnessMap: roughnessTexture,
-        roughness: PAGES_DEMO ? 0.94 : 0.72,
+        roughness: 0.72,
         metalness: 0,
-        clearcoat: PAGES_DEMO ? 0 : 0.04,
-        specularIntensity: PAGES_DEMO ? 0.12 : 1,
+        clearcoat: 0.04,
         clearcoatRoughness: 0.78,
-        sheen: PAGES_DEMO ? 0 : 0.28,
-        sheenColor: new THREE.Color(PAGES_DEMO ? 0xffffff : 0xff6f61),
+        sheen: 0.28,
+        sheenColor: new THREE.Color(0xff6f61),
         sheenRoughness: 0.92,
         transparent: false,
-        alphaTest: PAGES_DEMO ? 0.08 : 0,
         opacity: 1,
         side: THREE.FrontSide,
         depthWrite: true
@@ -599,16 +591,15 @@ export default function SliceAtlas() {
         group.add(tissueVolume);
 
         const tissueFaceMaterial = new THREE.MeshSSSNodeMaterial({
-          color: new THREE.Color().setScalar(initialVisual.tissueIntensity * TISSUE_GAIN),
+          color: new THREE.Color().setScalar(initialVisual.tissueIntensity),
           map: diffuseTexture,
           roughnessMap: roughnessTexture,
-          roughness: PAGES_DEMO ? 0.94 : 0.7,
+          roughness: 0.7,
           metalness: 0,
-          clearcoat: PAGES_DEMO ? 0 : 0.03,
-          specularIntensity: PAGES_DEMO ? 0.12 : 1,
+          clearcoat: 0.03,
           clearcoatRoughness: 0.82,
-          sheen: PAGES_DEMO ? 0 : 0.28,
-          sheenColor: new THREE.Color(PAGES_DEMO ? 0xffffff : 0xff6f61),
+          sheen: 0.28,
+          sheenColor: new THREE.Color(0xff6f61),
           sheenRoughness: 0.92,
           transparent: false,
           alphaTest: 0.08,
@@ -960,7 +951,7 @@ export default function SliceAtlas() {
           delta
         );
         const currentIntensity = tissueMaterials[index].color.r;
-        const nextTissueIntensity = THREE.MathUtils.damp(currentIntensity, study ? visual.tissueIntensity * TISSUE_GAIN : 0, 6.4, delta);
+        const nextTissueIntensity = THREE.MathUtils.damp(currentIntensity, study ? visual.tissueIntensity : 0, 6.4, delta);
         tissueMaterialGroups[index].forEach((material) => material.color.setScalar(nextTissueIntensity));
         sssScaleNodes[index].value = THREE.MathUtils.damp(
           Number(sssScaleNodes[index].value),
