@@ -14,6 +14,7 @@ import { createSliceLabel, disposeHardware, loadSliceHardware } from "@/lib/slic
 import { SlicePreparation } from "@/lib/slicePreparation";
 
 import { decodeBase64Bytes } from "@/lib/studyClient";
+import type { ExampleCredit } from "@/lib/exampleStudy";
 import type { StudyErrorPayload, StudyKind, StudyPayload } from "@/lib/studyTypes";
 import {
   DEFAULT_SLICE_THICKNESS_SCALE,
@@ -45,6 +46,7 @@ import {
 } from "@/lib/sliceVisibility";
 import { createTissueExtrusionSurface } from "@/lib/tissueExtrusion";
 
+const PAGES_DEMO = process.env.NEXT_PUBLIC_PAGES === "true";
 const SLICE_BOTTOM_Y = -3.95 / 2;
 const SHADOW_RECEIVER_Y = SLICE_BOTTOM_Y - 0.11;
 const CONTACT_SHADOW_Y = SLICE_BOTTOM_Y - 0.095;
@@ -57,7 +59,9 @@ const BACKGROUND_GLASS_ENVIRONMENT_RATIO = 0.85;
 const BACKGROUND_ACRYLIC_OPACITY = 0.5;
 const ACRYLIC_EDGE_OPACITY = 0.07;
 const ACTIVE_ACRYLIC_EDGE_OPACITY = 0.16;
-const TISSUE_SSS_SCALE_BASE = 5.2;
+// Reserve headroom for the bright end of the T1 window under the studio lights.
+const TISSUE_GAIN = PAGES_DEMO ? 0.15 : 1;
+const TISSUE_SSS_SCALE_BASE = PAGES_DEMO ? 0.06 : 5.2;
 const CONTACT_SHADOW_BASE_OPACITY = 0.082;
 const CONTACT_SHADOW_ACTIVE_OPACITY = 0.22;
 const CONTACT_SHADOW_INACTIVE_OPACITY = 0.036;
@@ -174,10 +178,10 @@ export default function SliceAtlas() {
   const [displayedSliceCount, setDisplayedSliceCount] = useState(DEFAULT_VISIBLE_SLICE_COUNT);
   const [lightingControls, setLightingControls] = useState<LightingControls>(lightingRef.current);
   const [ready, setReady] = useState(false);
-  const [study, setStudy] = useState<StudyPayload | null>(null);
+  const [study, setStudy] = useState<(StudyPayload & { credit?: ExampleCredit }) | null>(null);
   const [uploadPhase, setUploadPhase] = useState<UploadPhase>("idle");
   const [uploadProgress, setUploadProgress] = useState(0);
-  const [uploadMessage, setUploadMessage] = useState("选择服务器要处理的医学影像。");
+  const [uploadMessage, setUploadMessage] = useState(PAGES_DEMO ? "正在载入 MR 切片…" : "选择服务器要处理的医学影像。");
   const slicePoolSize = study?.slices.length || SLICE_TEXTURE_POOL_SIZE;
   const visibleSliceCount = clampVisibleSliceCount(requestedVisibleSliceCount, slicePoolSize);
   const visibleSliceIndices = selectVisibleSliceIndices(slicePoolSize, displayedSliceCount);
@@ -274,7 +278,28 @@ export default function SliceAtlas() {
 
   useEffect(() => () => xhrRef.current?.abort(), []);
 
+  useEffect(() => {
+    if (!PAGES_DEMO) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    void import("@/lib/exampleStudy").then(async ({ loadExampleStudy }) => {
+      if (signal.aborted) return;
+      const example = await loadExampleStudy(signal);
+      if (signal.aborted) return;
+      setStudy(example);
+      setUploadPhase("ready");
+    }).catch((error) => {
+      if (signal.aborted) return;
+      console.error("MR example failed", error);
+      setUploadPhase("error");
+      setUploadMessage("MR 切片加载失败，请刷新重试。");
+      transition.present("/atlas", () => null);
+    });
+    return () => controller.abort();
+  }, [transition]);
+
   const uploadStudy = (kind: StudyKind, selected: FileList | null) => {
+    if (PAGES_DEMO) return;
     const files = selected ? Array.from(selected) : [];
     if (files.length === 0) return;
 
@@ -330,7 +355,7 @@ export default function SliceAtlas() {
 
   useEffect(() => {
     const mount = mountRef.current;
-    if (!mount) return;
+    if (!mount || (PAGES_DEMO && !study)) return;
 
     setReady(false);
     const slicePoolCount = study?.slices.length || SLICE_TEXTURE_POOL_SIZE;
@@ -434,18 +459,22 @@ export default function SliceAtlas() {
       diffuseTexture.needsUpdate = true;
       dataTextures.add(diffuseTexture);
 
-      const roughnessTexture = new THREE.DataTexture(
+      // Three reads roughness from the green channel. Use a uniform matte
+      // finish on the MR example so highlights do not mask its grayscale.
+      const roughnessTexture = PAGES_DEMO ? null : new THREE.DataTexture(
         roughnessBytes,
         textureWidth,
         textureHeight,
         THREE.RedFormat,
         THREE.UnsignedByteType
       );
-      roughnessTexture.minFilter = THREE.LinearFilter;
-      roughnessTexture.magFilter = THREE.LinearFilter;
-      roughnessTexture.generateMipmaps = false;
-      roughnessTexture.needsUpdate = true;
-      dataTextures.add(roughnessTexture);
+      if (roughnessTexture) {
+        roughnessTexture.minFilter = THREE.LinearFilter;
+        roughnessTexture.magFilter = THREE.LinearFilter;
+        roughnessTexture.generateMipmaps = false;
+        roughnessTexture.needsUpdate = true;
+        dataTextures.add(roughnessTexture);
+      }
 
       const thicknessTexture = new THREE.DataTexture(
         thicknessBytes,
@@ -490,17 +519,19 @@ export default function SliceAtlas() {
 
       const sssScaleNode = uniform(TISSUE_SSS_SCALE_BASE * initialVisual.sssScale);
       const tissueMaterial = new THREE.MeshSSSNodeMaterial({
-        color: new THREE.Color().setScalar(initialVisual.tissueIntensity),
+        color: new THREE.Color().setScalar(initialVisual.tissueIntensity * TISSUE_GAIN),
         map: diffuseTexture,
         roughnessMap: roughnessTexture,
-        roughness: 0.72,
+        roughness: PAGES_DEMO ? 0.94 : 0.72,
         metalness: 0,
-        clearcoat: 0.04,
+        clearcoat: PAGES_DEMO ? 0 : 0.04,
+        specularIntensity: PAGES_DEMO ? 0.12 : 1,
         clearcoatRoughness: 0.78,
-        sheen: 0.28,
-        sheenColor: new THREE.Color(0xff6f61),
+        sheen: PAGES_DEMO ? 0 : 0.28,
+        sheenColor: new THREE.Color(PAGES_DEMO ? 0xffffff : 0xff6f61),
         sheenRoughness: 0.92,
         transparent: false,
+        alphaTest: PAGES_DEMO ? 0.08 : 0,
         opacity: 1,
         side: THREE.FrontSide,
         depthWrite: true
@@ -568,15 +599,16 @@ export default function SliceAtlas() {
         group.add(tissueVolume);
 
         const tissueFaceMaterial = new THREE.MeshSSSNodeMaterial({
-          color: new THREE.Color().setScalar(initialVisual.tissueIntensity),
+          color: new THREE.Color().setScalar(initialVisual.tissueIntensity * TISSUE_GAIN),
           map: diffuseTexture,
           roughnessMap: roughnessTexture,
-          roughness: 0.7,
+          roughness: PAGES_DEMO ? 0.94 : 0.7,
           metalness: 0,
-          clearcoat: 0.03,
+          clearcoat: PAGES_DEMO ? 0 : 0.03,
+          specularIntensity: PAGES_DEMO ? 0.12 : 1,
           clearcoatRoughness: 0.82,
-          sheen: 0.28,
-          sheenColor: new THREE.Color(0xff6f61),
+          sheen: PAGES_DEMO ? 0 : 0.28,
+          sheenColor: new THREE.Color(PAGES_DEMO ? 0xffffff : 0xff6f61),
           sheenRoughness: 0.92,
           transparent: false,
           alphaTest: 0.08,
@@ -928,7 +960,7 @@ export default function SliceAtlas() {
           delta
         );
         const currentIntensity = tissueMaterials[index].color.r;
-        const nextTissueIntensity = THREE.MathUtils.damp(currentIntensity, study ? visual.tissueIntensity : 0, 6.4, delta);
+        const nextTissueIntensity = THREE.MathUtils.damp(currentIntensity, study ? visual.tissueIntensity * TISSUE_GAIN : 0, 6.4, delta);
         tissueMaterialGroups[index].forEach((material) => material.color.setScalar(nextTissueIntensity));
         sssScaleNodes[index].value = THREE.MathUtils.damp(
           Number(sssScaleNodes[index].value),
@@ -1054,7 +1086,7 @@ export default function SliceAtlas() {
               preparationFailed = true;
               console.error("Slice preparation failed", error);
               setUploadPhase("error");
-              setUploadMessage("新增切片准备失败，请重新载入影像后重试。");
+              setUploadMessage(PAGES_DEMO ? "切片准备失败，请刷新重试。" : "新增切片准备失败，请重新载入影像后重试。");
             });
           }, 0);
         }
@@ -1175,55 +1207,67 @@ export default function SliceAtlas() {
         </Link>
         <div className="study-meta">
           <span>
-            {study
+            {PAGES_DEMO ? "BRAIN MR / AXIAL" : study
               ? `${study.modality} / ${study.intensityMapping === "hu" ? "HU TISSUE" : "NORMALIZED"} SSS`
               : "MEDICAL IMAGE ARCHIVE"}
           </span>
-          <span>{study ? `${study.dimensions.join(" × ")} · ${study.totalSlices} SLICES` : "SESSION / 001"}</span>
+          <span>{study ? `${study.dimensions.join(" × ")} · ${PAGES_DEMO ? `${study.slices.length} / ` : ""}${study.totalSlices} SLICES` : "SESSION / 001"}</span>
           <button className="lighting-toggle" type="button" aria-expanded={lightingOpen} aria-controls="lighting-controls" onClick={() => setLightingOpen(!lightingOpen)} disabled={inspectionOpen}>场景光照</button>
         </div>
       </header>
 
       <section className="viewer-copy" aria-labelledby="atlas-title" inert={inspectionOpen} aria-hidden={inspectionOpen}>
-        <p className="eyebrow">INTERNAL DATABASE / 组织影像</p>
+        <p className="eyebrow">{PAGES_DEMO ? "T1-WEIGHTED MRI / 标准脑模板" : "INTERNAL DATABASE / 组织影像"}</p>
         <h1 id="atlas-title" data-ascii-heading>
           TISSUE<br />IN LAYERS.
         </h1>
-        <p className="intro">逐层浏览，观察组织的空间结构。<br />选择影像，建立你的切片档案。</p>
+        <p className="intro">逐层浏览，观察组织的空间结构。<br />{PAGES_DEMO ? "选中切片，查看轴位图像和采样参数。" : "选择影像，建立你的切片档案。"}</p>
         <div className="upload-panel">
-          <input
-            ref={dicomInputRef}
-            className="file-input"
-            type="file"
-            multiple
-            accept=".dcm,.dicom,.ima,.zip,application/dicom,application/zip"
-            onChange={(event) => {
-              uploadStudy("dicom", event.currentTarget.files);
-              event.currentTarget.value = "";
-            }}
-          />
-          <input
-            ref={niftiInputRef}
-            className="file-input"
-            type="file"
-            accept=".nii,.nii.gz,application/gzip"
-            onChange={(event) => {
-              uploadStudy("nifti", event.currentTarget.files);
-              event.currentTarget.value = "";
-            }}
-          />
-          <div className="upload-actions">
-            <button type="button" disabled={busy} onClick={() => dicomInputRef.current?.click()}>
-              上传 DICOM
-            </button>
-            <button type="button" disabled={busy} onClick={() => niftiInputRef.current?.click()}>
-              上传 NIfTI
-            </button>
-          </div>
-          <div className={`upload-status is-${uploadPhase}`} aria-live="polite">
-            <span>{uploadMessage}</span>
-            {busy ? <span>{uploadPhase === "uploading" ? `${uploadProgress}%` : "PROCESSING"}</span> : null}
-          </div>
+          {!PAGES_DEMO && (
+            <>
+              <input
+                ref={dicomInputRef}
+                className="file-input"
+                type="file"
+                multiple
+                accept=".dcm,.dicom,.ima,.zip,application/dicom,application/zip"
+                onChange={(event) => {
+                  uploadStudy("dicom", event.currentTarget.files);
+                  event.currentTarget.value = "";
+                }}
+              />
+              <input
+                ref={niftiInputRef}
+                className="file-input"
+                type="file"
+                accept=".nii,.nii.gz,application/gzip"
+                onChange={(event) => {
+                  uploadStudy("nifti", event.currentTarget.files);
+                  event.currentTarget.value = "";
+                }}
+              />
+              <div className="upload-actions">
+                <button type="button" disabled={busy} onClick={() => dicomInputRef.current?.click()}>
+                  上传 DICOM
+                </button>
+                <button type="button" disabled={busy} onClick={() => niftiInputRef.current?.click()}>
+                  上传 NIfTI
+                </button>
+              </div>
+            </>
+          )}
+          {study?.credit && (
+            <div className="upload-status">
+              <a href={study.credit.sourceUrl} target="_blank" rel="noreferrer">{study.credit.title}</a>
+              <a href={study.credit.licenseUrl} target="_blank" rel="noreferrer">{study.credit.license}</a>
+            </div>
+          )}
+          {(!PAGES_DEMO || uploadPhase !== "ready") && (
+            <div className={`upload-status is-${uploadPhase}`} aria-live="polite">
+              <span>{uploadMessage}</span>
+              {busy ? <span>{uploadPhase === "uploading" ? `${uploadProgress}%` : "PROCESSING"}</span> : null}
+            </div>
+          )}
           {busy ? (
             <div className="upload-progress" aria-hidden="true">
               <span style={{ width: `${uploadPhase === "processing" ? 100 : uploadProgress}%` }} />
@@ -1288,7 +1332,9 @@ export default function SliceAtlas() {
         <button ref={observeButtonRef} className="observe-button" type="button" disabled={!ready || displayedSliceCount !== visibleSliceCount} onClick={observeSlice}><span>观察切片</span><span>ACCESS SLICE</span></button>
       </div>
 
-      <SliceDetails study={study} index={inspectionIndex} open={inspectionOpen} panelRef={inspectionPanelRef} onClose={closeInspection} />
+      {(!PAGES_DEMO || study) && (
+        <SliceDetails study={study} index={inspectionIndex} open={inspectionOpen} panelRef={inspectionPanelRef} onClose={closeInspection} />
+      )}
 
       <aside className="slice-readout" aria-live="polite" aria-hidden={inspectionOpen}>
         <span className="readout-label">ARCHIVE / SELECT</span>

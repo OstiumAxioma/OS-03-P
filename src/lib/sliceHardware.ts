@@ -1,10 +1,11 @@
 import * as THREE from "three/webgpu";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { basePath } from "./sitePath";
 
 /** Reference assembly in a 5 × 3.7 × 0.32 envelope, centered on the slice. */
 export async function loadSliceHardware(): Promise<THREE.Group> {
-  const gltf = await new GLTFLoader().loadAsync("/assets/slice-hardware.glb");
+  const gltf = await new GLTFLoader().loadAsync(`${basePath}/assets/slice-hardware.glb`);
   const hardware = new THREE.Group();
   hardware.name = "Slice cassette / reference hardware without optical coils";
   gltf.scene.updateMatrixWorld(true);

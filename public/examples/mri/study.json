@@ -1,0 +1,11 @@
+{
+  "title": "MNI152NLin6 · T1w · 1 mm",
+  "sourceUrl": "https://github.com/neurodata/neuroparc/tree/master/atlases/reference_brains",
+  "license": "来源与许可",
+  "licenseUrl": "NOTICE.txt",
+  "sourceType": "nifti",
+  "dimensions": [182, 218, 182],
+  "spacing": [1, 1, 1],
+  "sourceIndices": [40, 48, 56, 64, 72, 80, 88, 96, 104, 112, 120, 128, 136],
+  "data": "axial.bin"
+}

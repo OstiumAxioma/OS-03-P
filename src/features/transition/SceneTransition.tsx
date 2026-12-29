@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { scenePath } from "@/lib/sitePath";
 import { captureCharacters } from "./asciiFilter";
 import { spinLifeStar } from "./lifeStar";
 import { transitionFlow, type Phase } from "./transitionFlow";
@@ -74,12 +75,12 @@ function LifeStar() {
 // the destination can reveal it, after an actual frame (or its error UI).
 export default function SceneTransition({ children }: { children: ReactNode }) {
   const router = useRouter();
-  const pathname = usePathname();
+  const pathname = scenePath(usePathname());
   const layer = useRef<HTMLCanvasElement>(null);
   const [phase, setPhase] = useState<Phase>("loading");
   const transition = useMemo(() => transitionFlow({
     reduced: () => matchMedia("(prefers-reduced-motion: reduce)").matches,
-    currentPath: () => location.pathname,
+    currentPath: () => scenePath(location.pathname),
     push: path => router.push(path),
     render: next => {
       if (next === "idle" && layer.current) layer.current.width = 0;
@@ -102,7 +103,7 @@ export default function SceneTransition({ children }: { children: ReactNode }) {
   useLayoutEffect(() => transition.arrive(pathname), [pathname, transition]);
   useLayoutEffect(() => {
     // History traversal bypasses Link.onNavigate. Sample before unmount.
-    const pop = () => transition.arrive(location.pathname);
+    const pop = () => transition.arrive(scenePath(location.pathname));
     window.addEventListener("popstate", pop, true);
     return () => window.removeEventListener("popstate", pop, true);
   }, [transition]);

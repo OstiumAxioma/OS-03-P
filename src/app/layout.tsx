@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import SceneTransition from "@/features/transition/SceneTransition";
+import { basePath } from "@/lib/sitePath";
 
 import "./globals.css";
 
@@ -16,6 +17,9 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="zh-CN">
+      <head>
+        <link rel="stylesheet" href={`${basePath}/fonts/misans.css`} />
+      </head>
       <body><SceneTransition>{children}</SceneTransition></body>
     </html>
   );

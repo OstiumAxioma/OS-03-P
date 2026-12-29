@@ -6,6 +6,16 @@
 - 左、上、右方向键分别对应膝关节机器人、脑纤维束和 SDF 几何。进入工位后拖动旋转、滚轮缩放，按 Esc 返回。
 - 轻点中央载片台，或通过 Index 的第四项打开原查看器 `/atlas`。点击左上角 OS-03-P 返回导航。
 
+## GitHub Pages 发布
+
+[在线作品集](https://ostiumaxioma.github.io/OS-03-P/) · [机械臂](https://ostiumaxioma.github.io/OS-03-P/robot/) · [切片演示](https://ostiumaxioma.github.io/OS-03-P/atlas/)
+
+推送到 `feature/server-medical-upload` 会触发 [Pages 工作流](https://github.com/OstiumAxioma/OS-03-P/actions)。工作流读取站点路径，使用 Node.js 22 执行 `npm ci` 和 `npm run build:pages`，仅发布 `out/`。更换发布分支时，同步更新 [工作流](.github/workflows/pages.yml) 的分支过滤器及仓库 `github-pages` 环境的允许分支。
+
+公开版展示 [MNI152NLin6 标准脑](public/examples/mri/NOTICE.txt) 的 T1 加权 MR 影像。原始体素为 1 mm 各向同性，沿轴位每隔 8 mm 选取一张，共发布 13 张灰度切片。点击切片可查看原始层号和采样参数。静态构建只包含 TSX 页面，不提供文件上传和 `/api/studies`。本地运行 `npm run dev` 或 `npm run build` 后运行 `npm start` 可使用完整的服务器功能。
+
+单独运行 `npm run build:pages` 时，默认站点路径为 `/OS-03-P/`，预览时需将 `out/` 挂载到该路径。Actions 根据 `PAGES_BASE_PATH` 设置实际路径。
+
 ## 膝关节机器人
 
 在首页按 `1` 选中机械臂工位，再按 `Enter` 打开 `/robot`。进入图版后按 `1`–`6` 切换步骤，拖动断层、骨模型或导板，观察六轴机械臂和台面显示器的联动。页面使用模拟数据，详见[六步操作与模型说明](docs/portfolio/ROBOT.md)。
@@ -18,7 +28,7 @@
 
 ## OS-03-P · 医学切片查看器
 
-OS-03-P 是一个基于 Next.js、Three.js、vtk.js 与 ITK-Wasm 的医学组织切片可视化项目。浏览器只负责上传和 GPU 三维渲染；DICOM / NIfTI 解码、序列选择、组织着色和纹理生成均在 Node.js 服务器进程中完成。
+OS-03-P 是一个基于 Next.js、Three.js、vtk.js 与 ITK-Wasm 的医学组织切片可视化项目。服务器模式下，浏览器负责上传和 GPU 三维渲染。Node.js 负责 DICOM / NIfTI 解码、序列选择、组织着色和纹理生成。
 
 ## 本地运行
 

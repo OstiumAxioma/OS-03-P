@@ -1,0 +1,23 @@
+MNI152NLin6 · T1-weighted brain reference · 1 mm
+
+Copyright (C) 1993–2009 Louis Collins, McConnell Brain Imaging Centre, Montreal Neurological Institute, McGill University.
+https://nist.mni.mcgill.ca/mni-icbm152-non-linear-6th-generation-symmetric-average-brain-stereotaxic-registration-model/
+
+Redistribution and modification are permitted with the copyright notice above.
+The template is supplied without warranty. For visualization only.
+
+Source collection
+Neuroparc, Copyright 2019 Neurodata Group
+https://github.com/neurodata/neuroparc/tree/master/atlases/reference_brains
+https://github.com/neurodata/neuroparc/blob/master/LICENSE.md
+Apache License, Version 2.0 (see Apache-2.0.txt).
+Lawrence et al., Standardizing human brain parcellations, Scientific Data (2021).
+https://doi.org/10.1038/s41597-021-00849-3
+
+Display derivative
+The source is MNI152NLin6_res-1x1x1_T1w_descr-brain.nii.gz.
+axial.bin contains 13 axial sections of the template at source voxel indices
+40 through 136 in steps of 8 (zero based), preserving the original in-plane
+resolution and orientation. Intensities are mapped to 8-bit gray for display
+using a common window from 2600 to 8100. Background voxels remain transparent.
+No individual scans, clinical records or original NIfTI headers are included.
